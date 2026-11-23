@@ -91,6 +91,9 @@ echo "[ci-local] Running checks (logging to ${LOG_FILE})..."
   echo "[ci-local] Running tst_DiffView.qml..."
   ( cd "${TESTS_FOLDER}" && QT_QPA_PLATFORM=offscreen \
     "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/tst_DiffView.qml )
+  echo "[ci-local] Running tst_FlatFileView.qml..."
+  ( cd "${TESTS_FOLDER}" && QT_QPA_PLATFORM=offscreen \
+    "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/tst_FlatFileView.qml )
   echo "[ci-local] Running tst_startup..."
   DIFF_FIXTURE_REPO="${FIXTURE_REPO}" QT_QPA_PLATFORM=offscreen \
     "${TESTS_BIN_FOLDER}/tst_startup"

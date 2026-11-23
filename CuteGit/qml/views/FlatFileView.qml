@@ -21,7 +21,9 @@ StandardListView {
     delegate: StandardListViewItem {
         objectName: "FlatFileView.delegate." + index
         width: ListView.view.width
-        expanded: mustShowRelativeName
+        // Uniform two-line rows: variable delegate heights break ListView
+        // layout and lose the scroll position on rebuild, leaving blank bands
+        expanded: true
         listView: root
         mouseEnabled: root.mouseEnabled
         symbolText: model.changing ? Const.statusChangeText : model.status
