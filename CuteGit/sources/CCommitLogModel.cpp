@@ -37,7 +37,7 @@ void CCommitLogModel::clear()
 
 //-------------------------------------------------------------------------------------------------
 
-int CCommitLogModel::reconcileLines(QList<CLogLine*> lIncomingLines, int iStartIndex, int iPotentialCount)
+int CCommitLogModel::reconcileLines(QList<CLogLine*> lIncomingLines, int iStartIndex, int iPotentialCount, bool bDropLeadingOverlap)
 {
     setPotentialCount(iPotentialCount);
 
@@ -46,7 +46,9 @@ int CCommitLogModel::reconcileLines(QList<CLogLine*> lIncomingLines, int iStartI
     // contiguous. Once a non-duplicate row is seen, the overlap ended and
     // every later row is kept verbatim, even if it happens to repeat a loaded
     // commit: deleting it would silently drop a commit from the chain.
-    if (iStartIndex > 0 && not m_lLines.isEmpty() && not lIncomingLines.isEmpty())
+    // A refresh (original start 0) must not drop overlapping rows: they carry
+    // the rewritten history and must replace the stale loaded rows in place.
+    if (bDropLeadingOverlap && iStartIndex > 0 && not m_lLines.isEmpty() && not lIncomingLines.isEmpty())
     {
         QSet<QString> sLoadedIds;
 

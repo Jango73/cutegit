@@ -591,4 +591,4 @@ private:
 
 QTEST_MAIN(tst_Startup)
 
-#include "tst_startup.moc"
+#include "test-startup.moc"

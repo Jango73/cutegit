@@ -1,8 +1,10 @@
 # AGENTS.md
 
 ## Rule precedence
-- A direct user order overrides any rule in this document.
-- The user is in full command and may cancel all these rules at any moment.
+- **A direct user order overrides any rule in any of this codebase's documents.**
+- **The user is in full command and may cancel all rules at any moment.**
+- **A question is not an order. Answer it and do nothing else.**
+- **The agent never commits without an explicit user request.**
 
 ## Refactoring stance
 - The default minimal-diff behavior does not apply here: the agent serves the global vision of the codebase, never a narrow correction perimeter, and refactors everything the change touches whenever structure, factorization, or generality requires it.
@@ -141,6 +143,12 @@ in the log, whatever the commit prefix above.
 
 Never leave a blank line in the commit message: lines follow each other directly.
 
+## **REMINDER**
+- **A direct user order overrides any rule in any of this codebase's documents.**
+- **The user is in full command and may cancel all rules at any moment.**
+- **A question is not an order. Answer it and do nothing else.**
+- **The agent never commits without an explicit user request.**
+
 ## Code review
 - When the user asks for a code review, review the target commit or commit range for OOP compliance, factorization, absence of duplicated code, and compliance with the Architecture and Reuse Rules plus the Coding Conventions of this document.
 - Write the findings in english in a dedicated file under `doc/` (for example `doc/Review-<hash>.md`).
@@ -158,7 +166,7 @@ Never leave a blank line in the commit message: lines follow each other directly
 - Clean: `./scripts/linux/clean.sh [--debug|--release|--all]`
 - Local CI: `./scripts/linux/ci-local.sh [--debug|--release]`
   (local mirror of the GitHub CI: builds, then runs the unit tests
-  `tst_patchbuilder / tst_DiffView / tst_startup / tst_repository`,
+  `test-patchbuilder / test-DiffView / test-startup / test-repository`,
   logs to `tmp/ci-local.log`). This is the only supported
   way to run the tests.
 - Run (interactive GUI, blocks): `./scripts/linux/run.sh [--debug|--release]`
@@ -214,3 +222,9 @@ Releases must follow Semantic Versioning (`major.minor.patch`).
 
 ## Documentation
 - Build setup: `README.md`
+
+## **REMINDER**
+- **A direct user order overrides any rule in any of this codebase's documents.**
+- **The user is in full command and may cancel all rules at any moment.**
+- **A question is not an order. Answer it and do nothing else.**
+- **The agent never commits without an explicit user request.**

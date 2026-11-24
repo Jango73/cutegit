@@ -359,4 +359,4 @@ void TestPatchBuilder::roundTrip_stageSubset()
 
 QTEST_MAIN(TestPatchBuilder)
 
-#include "tst_patchbuilder.moc"
+#include "test-patchbuilder.moc"

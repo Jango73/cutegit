@@ -219,7 +219,7 @@ void CGraphModel::setLines(CGraphLineCollection tCollection)
 
     int iIncomingCount = lIncomingLines.count();
 
-    iIncomingCount = reconcileLines(lIncomingLines, iStartIndex, iPotentialCount);
+    iIncomingCount = reconcileLines(lIncomingLines, iStartIndex, iPotentialCount, iOriginalStartIndex != 0);
 
     // A refresh loads from row 0 but shifts to 1 with the working tree line:
     // reconcileLines only trims the stale tail on start 0, so a shrinking

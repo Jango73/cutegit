@@ -1352,6 +1352,114 @@ private slots:
         QVERIFY(not hHeads.contains("cccccccccccccccccccccccccccccccccccccccc"));
     }
 
+    // After an amend and a force push, the rewritten history replaces the
+    // published one: the old commit is no longer reachable and must disappear
+    // from the graph view once the model reloads
+    void forcePush_afterAmend_dropsOldCommitFromGraph()
+    {
+        QTemporaryDir tSourceDir;
+
+        QVERIFY(tSourceDir.isValid());
+
+        QTemporaryDir tOriginDir;
+
+        QVERIFY(tOriginDir.isValid());
+
+        QTemporaryDir tWorkDir;
+
+        QVERIFY(tWorkDir.isValid());
+
+        QString sUnused;
+
+        QVERIFY(gitInDir(tSourceDir.path(), {"init", "-qb", "main"}, sUnused));
+        QVERIFY(gitInDir(tSourceDir.path(), {"config", "user.name", "probe"}, sUnused));
+        QVERIFY(gitInDir(tSourceDir.path(), {"config", "user.email", "probe@local"}, sUnused));
+
+        QFile tFile(tSourceDir.path() + "/probe.txt");
+
+        QVERIFY(tFile.open(QIODevice::WriteOnly | QIODevice::Text));
+
+        QTextStream tStream(&tFile);
+
+        for (int iCommit = 0; iCommit < 20; iCommit++)
+        {
+            tStream << "probe-line-" << iCommit << "\\n";
+            tStream.flush();
+
+            QVERIFY(gitInDir(tSourceDir.path(), {"add", "probe.txt"}, sUnused));
+            QVERIFY(gitInDir(tSourceDir.path(), {"commit", "-qm", QString("probe-commit-%1").arg(iCommit)}, sUnused));
+        }
+
+        tFile.close();
+
+        QVERIFY(gitInDir(tOriginDir.path(), {"init", "--quiet", "--bare"}, sUnused));
+        QVERIFY(gitInDir(tOriginDir.path(), {"symbolic-ref", "HEAD", "refs/heads/main"}, sUnused));
+        QVERIFY(gitInDir(tSourceDir.path(), {"remote", "add", "origin", tOriginDir.path()}, sUnused));
+        QVERIFY(gitInDir(tSourceDir.path(), {"push", "--quiet", "-u", "origin", "main"}, sUnused));
+
+        QString sClonePath = tWorkDir.path() + "/clone";
+
+        QCOMPARE(QProcess::execute("git", {"clone", "--quiet", tOriginDir.path(), sClonePath}), 0);
+        QVERIFY(gitInDir(sClonePath, {"config", "user.name", "probe"}, sUnused));
+        QVERIFY(gitInDir(sClonePath, {"config", "user.email", "probe@local"}, sUnused));
+
+        QScopedPointer<CRepository> pRepo(new CRepository(sClonePath, nullptr));
+
+        pRepo->refresh();
+
+        QString sOldHead;
+
+        QVERIFY(gitInDir(sClonePath, {"rev-parse", "HEAD"}, sOldHead));
+
+        sOldHead = sOldHead.trimmed();
+
+        QVERIFY(not sOldHead.isEmpty());
+
+        pRepo->refreshGraph();
+
+        QTRY_VERIFY_WITH_TIMEOUT(pRepo->graphModel()->findLine(sOldHead) != nullptr, s_iAsyncTimeoutMs);
+
+        QFile tProbe(sClonePath + "/probe.txt");
+
+        QVERIFY(tProbe.open(QIODevice::Append | QIODevice::Text));
+
+        QTextStream(&tProbe) << "amended-line\\n";
+
+        tProbe.close();
+
+        QVERIFY(gitInDir(sClonePath, {"add", "probe.txt"}, sUnused));
+        QVERIFY(gitInDir(sClonePath, {"commit", "--amend", "-qm", "amended probe commit"}, sUnused));
+
+        QString sNewHead;
+
+        QVERIFY(gitInDir(sClonePath, {"rev-parse", "HEAD"}, sNewHead));
+
+        sNewHead = sNewHead.trimmed();
+
+        QVERIFY(not sNewHead.isEmpty());
+        QVERIFY(sNewHead != sOldHead);
+
+        // After the amend, the rewritten commit is published locally while
+        // origin still points at the old one: the graph carries both, so an
+        // extra entry must appear for the new commit
+        pRepo->refresh();
+        pRepo->refreshGraph();
+
+        QTRY_VERIFY_WITH_TIMEOUT(pRepo->graphModel()->findLine(sNewHead) != nullptr, s_iAsyncTimeoutMs);
+        QVERIFY(pRepo->graphModel()->findLine(sOldHead) != nullptr);
+
+        pRepo->forcePush();
+
+        QTRY_VERIFY_WITH_TIMEOUT(remoteRefCommit(tOriginDir.path(), "refs/heads/main") == sNewHead, s_iAsyncTimeoutMs);
+
+        pRepo->refresh();
+        pRepo->refreshGraph();
+
+        QTRY_VERIFY_WITH_TIMEOUT(pRepo->graphModel()->findLine(sNewHead) != nullptr, s_iAsyncTimeoutMs);
+
+        QTRY_VERIFY_WITH_TIMEOUT(pRepo->graphModel()->findLine(sOldHead) == nullptr, s_iAsyncTimeoutMs);
+    }
+
     // The graph menu checkout leaves a detached HEAD: the current branch
     // reports the detached description while no fake branch entry enters the
     // branch list, and switching back restores the attached branch
@@ -1913,4 +2021,4 @@ private slots:
 
 QTEST_MAIN(tst_Repository)
 
-#include "tst_repository.moc"
+#include "test-repository.moc"

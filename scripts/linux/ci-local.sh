@@ -85,21 +85,21 @@ fi
 
 echo "[ci-local] Running checks (logging to ${LOG_FILE})..."
 {
-  echo "[ci-local] Running tst_patchbuilder..."
+  echo "[ci-local] Running test-patchbuilder..."
   DIFF_FIXTURE_REPO="${FIXTURE_REPO}" QT_QPA_PLATFORM=offscreen \
-    "${TESTS_BIN_FOLDER}/tst_patchbuilder"
-  echo "[ci-local] Running tst_DiffView.qml..."
+    "${TESTS_BIN_FOLDER}/test-patchbuilder"
+  echo "[ci-local] Running test-DiffView.qml..."
   ( cd "${TESTS_FOLDER}" && QT_QPA_PLATFORM=offscreen \
-    "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/tst_DiffView.qml )
-  echo "[ci-local] Running tst_FlatFileView.qml..."
+    "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/test-DiffView.qml )
+  echo "[ci-local] Running test-FlatFileView.qml..."
   ( cd "${TESTS_FOLDER}" && QT_QPA_PLATFORM=offscreen \
-    "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/tst_FlatFileView.qml )
-  echo "[ci-local] Running tst_startup..."
+    "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/test-FlatFileView.qml )
+  echo "[ci-local] Running test-startup..."
   DIFF_FIXTURE_REPO="${FIXTURE_REPO}" QT_QPA_PLATFORM=offscreen \
-    "${TESTS_BIN_FOLDER}/tst_startup"
-  echo "[ci-local] Running tst_repository..."
+    "${TESTS_BIN_FOLDER}/test-startup"
+  echo "[ci-local] Running test-repository..."
   DIFF_FIXTURE_REPO="${FIXTURE_REPO}" GRAPH_FIXTURE_REPO="${GRAPH_FIXTURE_REPO}" QT_QPA_PLATFORM=offscreen \
-    "${TESTS_BIN_FOLDER}/tst_repository"
+    "${TESTS_BIN_FOLDER}/test-repository"
 } 2>&1 | tee "${LOG_FILE}"
 
 echo "[ci-local] Local CI check passed."

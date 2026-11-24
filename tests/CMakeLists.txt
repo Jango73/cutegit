@@ -101,16 +101,16 @@ set(REPOSITORY_HEADERS
   "${CUTEGIT_SOURCES_DIR}/commands/CExecution.h"
 )
 
-add_executable(tst_patchbuilder
-  cpp/tst_patchbuilder.cpp
+add_executable(test-patchbuilder
+  cpp/test-patchbuilder.cpp
   ${PATCHBUILDER_HEADERS}
   ${PATCHBUILDER_SOURCES}
 )
-target_include_directories(tst_patchbuilder PRIVATE
+target_include_directories(test-patchbuilder PRIVATE
   "${CUTEGIT_SOURCES_DIR}"
   "${QTPLUS_CPP_DIR}"
 )
-target_link_libraries(tst_patchbuilder PRIVATE Qt6::Core Qt6::Test Qt6::Xml)
+target_link_libraries(test-patchbuilder PRIVATE Qt6::Core Qt6::Test Qt6::Xml)
 
 add_executable(diff-qmlsetup
   qmlsetup/setup.cpp
@@ -124,8 +124,8 @@ target_include_directories(diff-qmlsetup PRIVATE
 target_link_libraries(diff-qmlsetup PRIVATE
   Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickTest Qt6::Test Qt6::Xml)
 
-add_executable(tst_repository
-  integration/tst_repository.cpp
+add_executable(test-repository
+  integration/test-repository.cpp
   "${CUTEGIT_SOURCES_DIR}/CController.h"
   "${CUTEGIT_SOURCES_DIR}/CController.cpp"
   "${CUTEGIT_SOURCES_DIR}/CLayout.h"
@@ -136,18 +136,18 @@ add_executable(tst_repository
   ${REPOSITORY_HEADERS}
   ${REPOSITORY_SOURCES}
 )
-target_include_directories(tst_repository PRIVATE
+target_include_directories(test-repository PRIVATE
   "${CUTEGIT_SOURCES_DIR}"
   "${QTPLUS_CPP_DIR}"
 )
-target_compile_definitions(tst_repository PRIVATE
+target_compile_definitions(test-repository PRIVATE
   "VERSION_STRING=\"${PROJECT_VERSION}\""
 )
-target_link_libraries(tst_repository PRIVATE
+target_link_libraries(test-repository PRIVATE
   Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test Qt6::Xml)
 
-add_executable(tst_startup
-  startup/tst_startup.cpp
+add_executable(test-startup
+  startup/test-startup.cpp
   "${CUTEGIT_SOURCES_DIR}/CController.h"
   "${CUTEGIT_SOURCES_DIR}/CController.cpp"
   "${CUTEGIT_SOURCES_DIR}/CLayout.h"
@@ -161,17 +161,17 @@ add_executable(tst_startup
   ${REPOSITORY_SOURCES}
   ../CuteGit/resources.qrc
 )
-target_include_directories(tst_startup PRIVATE
+target_include_directories(test-startup PRIVATE
   "${CUTEGIT_SOURCES_DIR}"
   "${QTPLUS_CPP_DIR}"
 )
-target_compile_definitions(tst_startup PRIVATE
+target_compile_definitions(test-startup PRIVATE
   "VERSION_STRING=\"${PROJECT_VERSION}\""
 )
-target_link_libraries(tst_startup PRIVATE
+target_link_libraries(test-startup PRIVATE
   Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test Qt6::Xml
   Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 
-set_target_properties(tst_patchbuilder diff-qmlsetup tst_repository tst_startup
+set_target_properties(test-patchbuilder diff-qmlsetup test-repository test-startup
   PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
 )
