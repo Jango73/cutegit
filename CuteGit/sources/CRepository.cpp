@@ -121,6 +121,7 @@ CRepository::CRepository(const QString& sPath, CController* pController, QObject
     , m_sLastShownDetailsId("")
     , m_iLastShownDetailsRow(-1)
     , m_lLastShownDetailsParents()
+    , m_sFollowedHeadCommitId("")
 {
     if (eType == CEnums::UnknownRepositoryType)
     {
@@ -568,6 +569,7 @@ void CRepository::unload()
     m_sLastShownDetailsId = "";
     m_iLastShownDetailsRow = -1;
     m_lLastShownDetailsParents = QStringList();
+    m_sFollowedHeadCommitId = "";
 
     // Status: back to the construction values, the next refresh redetects them
     setRepositoryStatus(CEnums::NoMerge);
@@ -938,6 +940,7 @@ void CRepository::createTagOnCommit(const QString& sCommitId, const QString& sTa
 void CRepository::commitDiffPrevious(const QString& sCommitId)
 {
     setCommitDetailsId(sCommitId);
+    trackHeadForDetails(sCommitId);
     updateCommitDetails();
 
     if (isWorkingTreeCommit(sCommitId))
@@ -1437,6 +1440,7 @@ bool CRepository::adoptRewordedCommit()
                 && pRowLine->message().trimmed() == sExpectedMessage.trimmed())
         {
             setCommitDetailsId(pRowLine->commitId());
+            trackHeadForDetails(pRowLine->commitId());
             clearPendingReword();
             return true;
         }
@@ -1448,6 +1452,7 @@ bool CRepository::adoptRewordedCommit()
     if (pNewLine != nullptr && not isSameCommitId(pNewLine->commitId(), m_sCommitDetailsId))
     {
         setCommitDetailsId(pNewLine->commitId());
+        trackHeadForDetails(pNewLine->commitId());
         clearPendingReword();
         return true;
     }
@@ -1495,6 +1500,95 @@ bool CRepository::followRewrittenCommit()
         return false;
 
     setCommitDetailsId(pRowLine->commitId());
+    trackHeadForDetails(pRowLine->commitId());
+    return true;
+}
+
+/*************************************************************************/
+/*!
+    \fn bool CRepository::isLoadedAncestorOf(const QString& sAncestorId, const QString& sDescendantId) const
+    Returns true when the ancestor is reachable from the descendant through loaded
+    graph parents. Every parent is walked so merges keep the same tracking.
+*/
+bool CRepository::isLoadedAncestorOf(const QString& sAncestorId, const QString& sDescendantId) const
+{
+    if (m_pGraphModel == nullptr || sAncestorId.isEmpty() || sDescendantId.isEmpty())
+        return false;
+
+    QStringList lPending;
+    QSet<QString> sVisited;
+
+    lPending << sDescendantId;
+
+    while (not lPending.isEmpty())
+    {
+        QString sCurrentId = lPending.takeFirst();
+
+        if (isSameCommitId(sCurrentId, sAncestorId))
+            return true;
+
+        if (sVisited.contains(sCurrentId))
+            continue;
+
+        sVisited.insert(sCurrentId);
+
+        const CLogLine* pLine = m_pGraphModel->findLine(sCurrentId);
+        const CGraphLine* pGraphLine = pLine != nullptr ? qobject_cast<const CGraphLine*>(pLine) : nullptr;
+
+        if (pGraphLine != nullptr)
+            lPending << pGraphLine->parents();
+    }
+
+    return false;
+}
+
+//-------------------------------------------------------------------------------------------------
+
+/*************************************************************************/
+/*!
+    \fn void CRepository::trackHeadForDetails(const QString& sCommitId)
+    Keeps the graph head as the anchor of the shown details when the selection
+    designates that head. Any other selection, the working tree included,
+    releases the anchor so details stay on the commit the user chose.
+*/
+void CRepository::trackHeadForDetails(const QString& sCommitId)
+{
+    m_sFollowedHeadCommitId = "";
+
+    if (m_pGraphModel == nullptr || sCommitId.isEmpty() || isWorkingTreeCommit(sCommitId))
+        return;
+
+    QString sHeadId = m_pGraphModel->headCommitId();
+
+    if (not sHeadId.isEmpty() && isSameCommitId(sHeadId, sCommitId))
+        m_sFollowedHeadCommitId = sHeadId;
+}
+
+//-------------------------------------------------------------------------------------------------
+
+/*************************************************************************/
+/*!
+    \fn bool CRepository::followHeadCommit()
+    Advances the shown details when the tracked head moved forward. The tracked
+    commit must still be an ancestor of the loaded head: a branch switch or a
+    reset leaves the explicit selection untouched instead of hijacking it.
+*/
+bool CRepository::followHeadCommit()
+{
+    if (m_pGraphModel == nullptr || m_sFollowedHeadCommitId.isEmpty()
+            || m_sCommitDetailsId.isEmpty() || isWorkingTreeCommit(m_sCommitDetailsId))
+        return false;
+
+    QString sHeadId = m_pGraphModel->headCommitId();
+
+    if (sHeadId.isEmpty() || isSameCommitId(sHeadId, m_sCommitDetailsId))
+        return false;
+
+    if (not isLoadedAncestorOf(m_sFollowedHeadCommitId, sHeadId))
+        return false;
+
+    setCommitDetailsId(sHeadId);
+    trackHeadForDetails(sHeadId);
     return true;
 }
 
@@ -1516,6 +1610,8 @@ void CRepository::updateCommitDetails()
     // parents before giving up on the shown values
     if (m_sPendingRewordOldId.isEmpty() && findCommitLine(m_sCommitDetailsId) == nullptr)
         followRewrittenCommit();
+
+    followHeadCommit();
 
     const CLogLine* pLine = findCommitLine(m_sCommitDetailsId);
 
@@ -1748,6 +1844,7 @@ void CRepository::onDiffCommitIdChanged()
         if (isWorkingTreeCommit(m_sDiffFromCommitId) || isWorkingTreeCommit(m_sDiffToCommitId))
         {
             setCommitDetailsId(workingTreeCommitId());
+            trackHeadForDetails(workingTreeCommitId());
             updateCommitDetails();
 
             requestWorkingTreeDiff();
@@ -1758,6 +1855,7 @@ void CRepository::onDiffCommitIdChanged()
         else
         {
             setCommitDetailsId(m_sDiffToCommitId);
+            trackHeadForDetails(m_sDiffToCommitId);
             updateCommitDetails();
 
             m_pCommands->twoCommitDiff(m_sRepositoryPath, m_sDiffFromCommitId, m_sDiffToCommitId);

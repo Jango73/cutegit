@@ -442,6 +442,9 @@ protected:
     int m_iLastShownDetailsRow;
     QStringList m_lLastShownDetailsParents;
 
+    //! Graph head whose descendants keep the shown commit details, empty when the selection is not the head
+    QString m_sFollowedHeadCommitId;
+
     //-------------------------------------------------------------------------------------------------
     // Protected control methods
     //-------------------------------------------------------------------------------------------------
@@ -499,6 +502,15 @@ protected:
 
     //! Follows an external hash rewrite so details show the new commit, true when adopted
     bool followRewrittenCommit();
+
+    //! Returns true when an ancestor commit is reachable from a loaded descendant
+    bool isLoadedAncestorOf(const QString& sAncestorId, const QString& sDescendantId) const;
+
+    //! Remembers whether a selected commit is the current graph head
+    void trackHeadForDetails(const QString& sCommitId);
+
+    //! Follows a loaded head advance when the shown details still designate the tracked head
+    bool followHeadCommit();
 
     //! Refreshes the commit details from the loaded logs and commit diff
     void updateCommitDetails();

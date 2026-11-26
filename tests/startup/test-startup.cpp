@@ -4,6 +4,9 @@
 #include <QScopedPointer>
 #include <QProcess>
 #include <QDir>
+#include <QFile>
+#include <QTextStream>
+#include <QVariantMap>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -16,6 +19,7 @@
 #include "CController.h"
 #include "CRepositoryModel.h"
 #include "CRepository.h"
+#include "CGraphModel.h"
 #include "CEnums.h"
 
 /*!
@@ -186,6 +190,227 @@ private slots:
             QVERIFY2(pValue->property("selectByMouse").toBool(),
                      qPrintable(QString("Commit details field cannot be selected: %1").arg(sValueName)));
         }
+
+        QVERIFY2(not hasLoadError(lWarnings), qPrintable(formatWarnings(lWarnings)));
+    }
+
+    // With the graph shown, its head selected and the commit details tab
+    // active, a commit created outside the application must become the commit
+    // shown in the details pane after refresh. No new row is clicked: the
+    // already selected head is the one that moved.
+    void commitDetails_externalHeadCommit_refreshShowsNewDetails()
+    {
+        QTemporaryDir tParentDir;
+        QVERIFY2(tParentDir.isValid(), "Could not create temporary folder");
+        QString sRepositoryPath = tParentDir.path() + "/repo";
+        QString sError;
+
+        QVERIFY2(createFiveCommitRepository(sRepositoryPath, sError), qPrintable(sError));
+
+        CController tController("");
+        QQmlApplicationEngine tEngine;
+        QStringList lWarnings;
+
+        prepareEngine(tController, tEngine, lWarnings);
+        tController.openRepository(sRepositoryPath);
+
+        CRepositoryModel* pModel = openRepositoryModel(tController);
+        QVERIFY2(pModel != nullptr, "Controller has no openRepositoryModel");
+        QTRY_VERIFY_WITH_TIMEOUT(pModel->rowCount() == 1, s_iAsyncTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(not isBusy(pModel), s_iAsyncTimeoutMs);
+
+        CRepository* pRepository = pModel->repositories().value(0);
+        QVERIFY2(pRepository != nullptr, "The repository was not opened");
+
+        QQmlComponent tPane(&tEngine, QUrl(QStringLiteral("qrc:/qml/pages/CommitDetailsPane.qml")));
+        QVERIFY2(tPane.isReady(), qPrintable(tPane.errorString()));
+
+        QVariantMap mInitialProperties;
+        mInitialProperties.insert("repository", QVariant::fromValue(pRepository));
+        QScopedPointer<QObject> pPane(tPane.createWithInitialProperties(mInitialProperties));
+        QVERIFY2(not pPane.isNull(), "CommitDetailsPane.qml produced no object");
+        QVERIFY2(pPane->findChild<QObject*>("commitIdValue") != nullptr,
+                 "The details pane has no commit identifier field");
+        QVERIFY2(pPane->findChild<QObject*>("commitMessageValue") != nullptr,
+                 "The details pane has no commit message field");
+
+        // The graph tab reloads its log. Row zero is the working tree line,
+        // never a commit: the head selected by a click is row one.
+        pRepository->refreshGraph();
+
+        QTRY_VERIFY_WITH_TIMEOUT(pRepository->graphModel()->rowCount() >= 6, s_iAsyncTimeoutMs);
+
+        CGraphModel* pGraphModel = pRepository->graphModel();
+        QStringList lCommitIds;
+        QStringList lCommitAuthors;
+        QStringList lCommitMessages;
+
+        for (int iRow = 0; iRow < pGraphModel->rowCount(); ++iRow)
+        {
+            const QModelIndex tIndex = pGraphModel->index(iRow, 0);
+            const QString sCommitId = pGraphModel->data(tIndex, CGraphModel::eCommitIdRole).toString();
+
+            if (sCommitId.isEmpty() || sCommitId == pRepository->workingTreeCommitId())
+                continue;
+
+            lCommitIds << sCommitId;
+            lCommitAuthors << pGraphModel->data(tIndex, CGraphModel::eAuthorRole).toString();
+            lCommitMessages << pGraphModel->data(tIndex, CGraphModel::eMessageRole).toString();
+        }
+
+        QCOMPARE(lCommitIds.size(), 5);
+
+        QString sOldHead = pGraphModel->data(pGraphModel->index(1, 0), CGraphModel::eCommitIdRole).toString();
+
+        QVERIFY2(not sOldHead.isEmpty(), "The graph has no head commit");
+        QVERIFY(sOldHead != pRepository->workingTreeCommitId());
+
+        // A click on the head row selects its details, then the details tab
+        // loads the values before the external commit happens
+        pRepository->commitDiffPrevious(sOldHead);
+        pRepository->refreshCommitDetails();
+
+        QCOMPARE(pRepository->commitDetailsId(), sOldHead);
+        QTRY_VERIFY_WITH_TIMEOUT(paneText(pPane.data(), "commitMessageValue").contains("Base commit 5 on main"),
+                                 s_iAsyncTimeoutMs);
+
+        QString sNewMessage = "External commit for details refresh test";
+        QString sOutput;
+
+        QVERIFY2(runGit(QStringList() << "commit" << "--allow-empty" << "-qm" << sNewMessage,
+                        sOutput, sRepositoryPath), qPrintable(sOutput));
+
+        QString sNewHead;
+
+        QVERIFY2(runGit(QStringList() << "rev-parse" << "HEAD", sNewHead, sRepositoryPath), qPrintable(sNewHead));
+        sNewHead = sNewHead.trimmed();
+        QVERIFY2(not sNewHead.isEmpty() && sNewHead != sOldHead,
+                 "The external commit did not move the head");
+
+        // F5 marks every log domain stale. With the graph and the details tab
+        // active both views reload, and no row is clicked after the refresh.
+        pRepository->refresh();
+        pRepository->refreshGraph();
+
+        QTRY_VERIFY_WITH_TIMEOUT(pGraphModel->findLine(sNewHead) != nullptr, s_iAsyncTimeoutMs);
+
+        // The details tab reloads on the same signal as the graph. Poll that
+        // reload rather than waiting for an arbitrary delay.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            ([&]() {
+                pRepository->refreshCommitDetails();
+                return paneText(pPane.data(), "commitIdValue") == sNewHead;
+            })(),
+            s_iAsyncTimeoutMs);
+
+        QCOMPARE(pRepository->commitDetailsId(), sNewHead);
+        QCOMPARE(paneText(pPane.data(), "commitMessageValue").trimmed(), sNewMessage);
+
+        QStringList lAllCommitIds = lCommitIds;
+        QStringList lAllCommitAuthors = lCommitAuthors;
+        QStringList lAllCommitMessages = lCommitMessages;
+        lAllCommitIds << sNewHead;
+        lAllCommitAuthors << "Test User";
+        lAllCommitMessages << sNewMessage;
+
+        // Every initially loaded commit keeps its details when another commit
+        // advances HEAD outside the application. The previously shown head is
+        // part of that set: only a commit that is HEAD at selection time may
+        // follow the new head.
+        for (int iIndex = 0; iIndex < lCommitIds.size(); ++iIndex)
+        {
+            const QString sSelectedId = lCommitIds.at(iIndex);
+            const QString sSelectedAuthor = lCommitAuthors.at(iIndex);
+            const QString sSelectedMessage = lCommitMessages.at(iIndex);
+            const QString sExternalMessage =
+                QString("External commit %1 for details refresh test").arg(iIndex + 2);
+
+            pRepository->commitDiffPrevious(sSelectedId);
+            verifyPaneCommit(pRepository, pPane.data(), sSelectedId, sSelectedAuthor, sSelectedMessage);
+
+            createExternalCommit(pRepository, pGraphModel, sRepositoryPath, sExternalMessage, sNewHead);
+
+            verifyPaneCommit(pRepository, pPane.data(), sSelectedId, sSelectedAuthor, sSelectedMessage);
+
+            lAllCommitIds << sNewHead;
+            lAllCommitAuthors << "Test User";
+            lAllCommitMessages << sExternalMessage;
+        }
+
+        // Every commit of the reloaded history, original and external, shows
+        // its own details when selected in turn.
+        for (int iIndex = 0; iIndex < lAllCommitIds.size(); ++iIndex)
+        {
+            pRepository->commitDiffPrevious(lAllCommitIds.at(iIndex));
+            verifyPaneCommit(pRepository, pPane.data(), lAllCommitIds.at(iIndex),
+                             lAllCommitAuthors.at(iIndex), lAllCommitMessages.at(iIndex));
+        }
+
+        QVERIFY2(not hasLoadError(lWarnings), qPrintable(formatWarnings(lWarnings)));
+    }
+
+    // Same refresh scenario as the head regression, but the selected commit is
+    // the parent of HEAD: an external commit must not move the details pane.
+    void commitDetails_externalHeadCommit_otherCommitSelection_refreshKeepsDetails()
+    {
+        QTemporaryDir tParentDir;
+        QVERIFY2(tParentDir.isValid(), "Could not create temporary folder");
+        QString sRepositoryPath = tParentDir.path() + "/repo";
+        QString sError;
+
+        QVERIFY2(createFiveCommitRepository(sRepositoryPath, sError), qPrintable(sError));
+
+        CController tController("");
+        QQmlApplicationEngine tEngine;
+        QStringList lWarnings;
+
+        prepareEngine(tController, tEngine, lWarnings);
+        tController.openRepository(sRepositoryPath);
+
+        CRepositoryModel* pModel = openRepositoryModel(tController);
+        QVERIFY2(pModel != nullptr, "Controller has no openRepositoryModel");
+        QTRY_VERIFY_WITH_TIMEOUT(pModel->rowCount() == 1, s_iAsyncTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(not isBusy(pModel), s_iAsyncTimeoutMs);
+
+        CRepository* pRepository = pModel->repositories().value(0);
+        QVERIFY2(pRepository != nullptr, "The repository was not opened");
+
+        QQmlComponent tPane(&tEngine, QUrl(QStringLiteral("qrc:/qml/pages/CommitDetailsPane.qml")));
+        QVERIFY2(tPane.isReady(), qPrintable(tPane.errorString()));
+
+        QVariantMap mInitialProperties;
+        mInitialProperties.insert("repository", QVariant::fromValue(pRepository));
+        QScopedPointer<QObject> pPane(tPane.createWithInitialProperties(mInitialProperties));
+        QVERIFY2(not pPane.isNull(), "CommitDetailsPane.qml produced no object");
+
+        pRepository->refreshGraph();
+
+        QTRY_VERIFY_WITH_TIMEOUT(pRepository->graphModel()->rowCount() >= 6, s_iAsyncTimeoutMs);
+
+        CGraphModel* pGraphModel = pRepository->graphModel();
+        const QModelIndex tParentIndex = pGraphModel->index(2, 0);
+        const QString sSelectedId = pGraphModel->data(tParentIndex, CGraphModel::eCommitIdRole).toString();
+        const QString sSelectedAuthor = pGraphModel->data(tParentIndex, CGraphModel::eAuthorRole).toString();
+        const QString sSelectedMessage = pGraphModel->data(tParentIndex, CGraphModel::eMessageRole).toString();
+        const QString sHeadId = pGraphModel->data(pGraphModel->index(1, 0), CGraphModel::eCommitIdRole).toString();
+
+        QVERIFY2(not sSelectedId.isEmpty(), "The graph has no parent commit");
+        QVERIFY(sSelectedId != pRepository->workingTreeCommitId());
+        QVERIFY(sSelectedId != sHeadId);
+
+        // A click on the parent row selects its details before the external commit
+        pRepository->commitDiffPrevious(sSelectedId);
+        verifyPaneCommit(pRepository, pPane.data(), sSelectedId, sSelectedAuthor, sSelectedMessage);
+
+        QString sNewHead;
+
+        createExternalCommit(pRepository, pGraphModel, sRepositoryPath,
+                             "External commit for other commit selection test", sNewHead);
+
+        QVERIFY(sNewHead != sSelectedId);
+
+        // No row is clicked after the refresh: the parent stays shown
+        verifyPaneCommit(pRepository, pPane.data(), sSelectedId, sSelectedAuthor, sSelectedMessage);
 
         QVERIFY2(not hasLoadError(lWarnings), qPrintable(formatWarnings(lWarnings)));
     }
@@ -536,6 +761,118 @@ private:
         QProcess tGit;
         tGit.start("git", QStringList() << "init" << "--quiet" << sPath);
         return tGit.waitForFinished(s_iAsyncTimeoutMs) && tGit.exitCode() == 0;
+    }
+
+    bool runGit(const QStringList& lArguments, QString& sOutput, const QString& sRepositoryPath)
+    {
+        QProcess tGit;
+        QStringList lCompleteArguments;
+
+        if (not sRepositoryPath.isEmpty())
+            lCompleteArguments << "-C" << sRepositoryPath;
+
+        lCompleteArguments << lArguments;
+        tGit.start("git", lCompleteArguments);
+
+        if (not tGit.waitForFinished(s_iAsyncTimeoutMs))
+            return false;
+
+        sOutput = QString::fromUtf8(tGit.readAllStandardOutput()).trimmed();
+
+        if (tGit.exitCode() != 0)
+            sOutput += QString::fromUtf8(tGit.readAllStandardError());
+
+        return tGit.exitCode() == 0;
+    }
+
+    void createExternalCommit(CRepository* pRepository, CGraphModel* pGraphModel,
+                              const QString& sRepositoryPath, const QString& sMessage,
+                              QString& sCommitId)
+    {
+        QString sOutput;
+
+        QVERIFY2(runGit(QStringList() << "commit" << "--allow-empty" << "-qm" << sMessage,
+                        sOutput, sRepositoryPath), qPrintable(sOutput));
+        QVERIFY2(runGit(QStringList() << "rev-parse" << "HEAD", sCommitId, sRepositoryPath),
+                 qPrintable(sCommitId));
+
+        sCommitId = sCommitId.trimmed();
+        QVERIFY2(not sCommitId.isEmpty(), "The external commit did not report an identifier");
+
+        pRepository->refresh();
+        pRepository->refreshGraph();
+
+        QTRY_VERIFY_WITH_TIMEOUT(pGraphModel->findLine(sCommitId) != nullptr, s_iAsyncTimeoutMs);
+    }
+
+    bool createFiveCommitRepository(const QString& sPath, QString& sError)
+    {
+        QDir().mkpath(sPath + "/source");
+
+        QString sOutput;
+
+        if (not runGit(QStringList() << "init" << "--quiet" << "-b" << "main", sOutput, sPath))
+        {
+            sError = sOutput;
+            return false;
+        }
+
+        if (not runGit(QStringList() << "config" << "user.name" << "Test User", sOutput, sPath)
+            || not runGit(QStringList() << "config" << "user.email" << "test.user@example.com", sOutput, sPath))
+        {
+            sError = sOutput;
+            return false;
+        }
+
+        for (int iIndex = 1; iIndex <= 5; ++iIndex)
+        {
+            QFile tFile(sPath + "/source/module.txt");
+
+            if (not tFile.open(QIODevice::WriteOnly | QIODevice::Append))
+            {
+                sError = tFile.errorString();
+                return false;
+            }
+
+            QTextStream tStream(&tFile);
+            tStream << "Base line " << iIndex << "\n";
+            tFile.close();
+
+            if (not runGit(QStringList() << "add" << "source/module.txt", sOutput, sPath)
+                || not runGit(QStringList() << "commit" << "--quiet" << "-m"
+                              << QString("Base commit %1 on main").arg(iIndex), sOutput, sPath))
+            {
+                sError = sOutput;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    QString paneText(QObject* pPane, const QString& sObjectName)
+    {
+        QObject* pValue = pPane->findChild<QObject*>(sObjectName);
+
+        return pValue != nullptr ? pValue->property("text").toString() : QString();
+    }
+
+    void verifyPaneCommit(CRepository* pRepository, QObject* pPane,
+                          const QString& sExpectedId, const QString& sExpectedAuthor,
+                          const QString& sExpectedMessage)
+    {
+        QTRY_VERIFY_WITH_TIMEOUT(
+            ([&]() {
+                pRepository->refreshCommitDetails();
+                return paneText(pPane, "commitIdValue") == sExpectedId
+                    && paneText(pPane, "commitAuthorValue").trimmed() == sExpectedAuthor.trimmed()
+                    && paneText(pPane, "commitMessageValue").trimmed() == sExpectedMessage.trimmed();
+            })(),
+            s_iAsyncTimeoutMs);
+
+        QCOMPARE(pRepository->commitDetailsId(), sExpectedId);
+        QCOMPARE(pRepository->commitDetailsAuthor(), sExpectedAuthor);
+        QCOMPARE(pRepository->commitDetailsMessage().trimmed(), sExpectedMessage.trimmed());
     }
 
     CRepositoryModel* openRepositoryModel(CController& tController)

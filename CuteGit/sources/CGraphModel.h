@@ -47,6 +47,9 @@ public:
     //! Returns true when the working tree line is shown on top of the graph
     bool hasWorkingTreePresent() const;
 
+    //! Returns the commit identifier carrying a HEAD decoration, empty when none is loaded
+    QString headCommitId() const;
+
     //-------------------------------------------------------------------------------------------------
     // Setters
     //-------------------------------------------------------------------------------------------------
@@ -99,9 +102,6 @@ protected:
 
     //! Returns the commit identifier of the first real commit, empty when none is loaded
     QString firstRealCommitId() const;
-
-    //! Returns the commit identifier carrying a HEAD decoration, empty when none is loaded
-    QString headCommitId() const;
 
     //! Returns the parent for the working tree line, HEAD commit preferred, first real commit fallback
     QString workingTreeParentId() const;
