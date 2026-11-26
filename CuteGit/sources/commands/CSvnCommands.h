@@ -111,6 +111,9 @@ public:
     virtual void createBranchOnCommit(const QString& sPath, const QString& sCommitId, const QString& sBranchName) override;
 
     //!
+    virtual void deleteBranch(const QString& sPath, const QString& sBranchName) override;
+
+    //!
     virtual void createTagOnCommit(const QString& sPath, const QString& sCommitId, const QString& sTagName, const QString& sMessage) override;
 
     //-------------------------------------------------------------------------------------------------
@@ -168,6 +171,7 @@ protected:
     static const QString sCommandCopyBranch;
     static const QString sCommandCopyTag;
     static const QString sCommandDelete;
+    static const QString sCommandDeleteBranch;
     static const QString sCommandDiffFile;
     static const QString sCommandDiffWorkingTree;
     static const QString sCommandDiffRevision;

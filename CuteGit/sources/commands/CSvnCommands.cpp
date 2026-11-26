@@ -37,6 +37,7 @@ const QString CSvnCommands::sCommandCommit             = "svn commit -m \"%1\"";
 const QString CSvnCommands::sCommandCopyBranch         = "svn copy -r %1 \"^/trunk\" \"^/branches/%2\" -m \"%3\"";
 const QString CSvnCommands::sCommandCopyTag            = "svn copy -r %1 \"^/trunk\" \"^/tags/%2\" -m \"%3\"";
 const QString CSvnCommands::sCommandDelete             = "svn delete \"%1\"";
+const QString CSvnCommands::sCommandDeleteBranch       = "svn delete \"^/branches/%1\" -m \"%2\"";
 const QString CSvnCommands::sCommandDiffFile           = "svn diff \"%1\"";
 const QString CSvnCommands::sCommandDiffWorkingTree      = "svn diff";
 const QString CSvnCommands::sCommandDiffRevision       = "svn diff -c %1";
@@ -175,6 +176,7 @@ bool CSvnCommands::can(CEnums::ECapability eWhat) const
     case CEnums::Commit:
     case CEnums::Pull:
     case CEnums::BranchFromCommit:
+    case CEnums::DeleteBranch:
     case CEnums::TagOnCommit:
     case CEnums::CheckoutCommit:
     case CEnums::Blame:
@@ -519,6 +521,31 @@ void CSvnCommands::createBranchOnCommit(const QString& sPath, const QString& sCo
     QString sMessage = QString(tr("Create branch %1")).arg(sBranchName);
     QString sCommand = QString(sCommandCopyBranch).arg(sCommitId).arg(sBranchName).arg(sMessage);
     exec(new CProcessCommand(CEnums::eCreateBranchOnCommit, sPath, sCommand, true));
+}
+
+//-------------------------------------------------------------------------------------------------
+
+void CSvnCommands::deleteBranch(const QString& sPath, const QString& sBranchName)
+{
+    if (sBranchName == sTrunkName)
+    {
+        emit newOutputString(CEnums::eNotification, QString(tr("Cannot delete trunk")));
+        return;
+    }
+
+    QString sCurrentBranch = currentBranchFromInfo(execNow(sPath, sCommandInfo));
+
+    if (sCurrentBranch == sBranchName)
+    {
+        emit newOutputString(CEnums::eNotification,
+                             QString(tr("Cannot delete branch %1: the working copy is switched to it")).arg(sBranchName));
+        return;
+    }
+
+    emit newOutputString(CEnums::eNotification, QString(tr("Deleting branch %1...")).arg(sBranchName));
+    QString sMessage = QString(tr("Delete branch %1")).arg(sBranchName);
+    QString sCommand = QString(sCommandDeleteBranch).arg(sBranchName).arg(sMessage);
+    exec(new CProcessCommand(CEnums::eDeleteBranch, sPath, sCommand, true));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -925,6 +952,7 @@ void CSvnCommands::onExecFinished(const CProcessResult& tResult)
     case CEnums::eSetCurrentBranch:
     case CEnums::eCheckoutCommit:
     case CEnums::eCreateBranchOnCommit:
+    case CEnums::eDeleteBranch:
     case CEnums::eCreateTagOnCommit:
     {
         // Throw the returned string of the process
