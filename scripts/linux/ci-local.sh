@@ -94,6 +94,9 @@ echo "[ci-local] Running checks (logging to ${LOG_FILE})..."
   echo "[ci-local] Running test-FlatFileView.qml..."
   ( cd "${TESTS_FOLDER}" && QT_QPA_PLATFORM=offscreen \
     "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/test-FlatFileView.qml )
+  echo "[ci-local] Running test-GraphLanes.qml..."
+  ( cd "${TESTS_FOLDER}" && QT_QPA_PLATFORM=offscreen \
+    "${TESTS_BIN_FOLDER}/diff-qmlsetup" -input qml/test-GraphLanes.qml )
   echo "[ci-local] Running test-startup..."
   DIFF_FIXTURE_REPO="${FIXTURE_REPO}" QT_QPA_PLATFORM=offscreen \
     "${TESTS_BIN_FOLDER}/test-startup"
