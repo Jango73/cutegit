@@ -6,6 +6,21 @@
 #include "CGraphLineCollection.h"
 
 //-------------------------------------------------------------------------------------------------
+// Forward declarations
+
+class CGraphLine;
+
+//-------------------------------------------------------------------------------------------------
+
+//! Snapshot of lane data used to detect in-place relayout changes
+struct SGraphLaneSnapshot
+{
+    QList<QVariant> lLanes;
+    QList<QVariantList> lVerticals;
+    QList<QVariantList> lConnections;
+};
+
+//-------------------------------------------------------------------------------------------------
 
 class CGraphModel : public CCommitLogModel
 {
@@ -111,6 +126,9 @@ protected:
 
     //! Lays out every loaded line, working tree line included
     void layoutLoadedLines();
+
+    //! Emits dataChanged on loaded rows whose lane data differs from a pre-relayout snapshot
+    void notifyLaneChanges(const QList<CGraphLine*>& lLoadedGraphLines, const SGraphLaneSnapshot& tSnapshot);
 
 protected:
 

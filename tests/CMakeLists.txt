@@ -148,6 +148,10 @@ target_link_libraries(test-repository PRIVATE
 
 add_executable(test-startup
   startup/test-startup.cpp
+  startup/GraphTestGit.cpp
+  startup/GraphTestGit.h
+  startup/GraphTestHelpers.cpp
+  startup/GraphTestHelpers.h
   "${CUTEGIT_SOURCES_DIR}/CController.h"
   "${CUTEGIT_SOURCES_DIR}/CController.cpp"
   "${CUTEGIT_SOURCES_DIR}/CLayout.h"
